@@ -16,12 +16,37 @@ FIX = {'inacaprancagua': 'INACAP Rancagua', 'inacap': 'INACAP', 'benzina': 'benc
        'pretotipo': 'prototipo', 'madera': 'manera', 'síntema': 'sistema', 'tender': 'atender', 'anotan': 'anota', 'jocelyn': 'Josselyn',
        'joselyn': 'Josselyn', 'agenda pro': 'AgendaPro', 'quine': 'Kine', 'kine.': 'Kine.', 'plantado': 'planteado', 'podiendo': 'pudiendo'}
 
+# frases mal reconocidas → texto correcto (se reparte el tiempo entre las palabras nuevas)
+FRASES = [('inacaprancaba', 'INACAP Rancagua'), ('inacaprancagua', 'INACAP Rancagua'), ('aguas buenas', 'Aguas Buenas'),
+          ('o higgins', "O'Higgins"), ('region dojin', "región de O'Higgins"), ('agenda pro', 'AgendaPro'),
+          ('pudo realizar', 'pudo revisar'), ('en confundo', 'en conjunto'), ('quinizologia', 'kinesiología'),
+          ('san profe', 'salud. Profe,'), ('fondos sercotec', 'fondos Sercotec')]
+
+
+def corregir(ws):
+    toks = lambda: [norm(w[2]) for w in ws]
+    for mal, bien in FRASES:
+        f = mal.split(); t = toks(); i = 0
+        while i <= len(t) - len(f):
+            if t[i:i + len(f)] == f:
+                a, b = ws[i][0], ws[i + len(f) - 1][1]
+                punct = re.sub(r"^.*?([.,?!]*)$", r"\1", ws[i + len(f) - 1][2])
+                nw = bien.split(); step = (b - a) / len(nw)
+                rep = [[round(a + k * step, 3), round(a + (k + 1) * step, 3), x] for k, x in enumerate(nw)]
+                if punct and not rep[-1][2].endswith(punct):
+                    rep[-1][2] += punct
+                ws[i:i + len(f)] = rep; t = toks(); i += len(nw)
+            else:
+                i += 1
+    return ws
+
+
 # momentos de rotoscopia: (frase que se busca en lo dicho, etiqueta pequeña, líneas grandes [(texto, color)])
 MOMENTOS = [
     ('casi una hora', 'CADA NOCHE ANOTANDO', [('1 HORA', ORANGE)]),
     ('35', 'ENERO Y FEBRERO', [('−35%', ORANGE)]),
     ('ganancia real', 'CADA ATENCIÓN EN', [('GANANCIA', INK), ('REAL', ORANGE)]),
-    ('que le conviene', 'LA PREGUNTA DE JOSSELYN', [('¿QUÉ ME', INK), ('CONVIENE?', ORANGE)]),
+    ('realizo que le conviene', 'LA PREGUNTA DE JOSSELYN', [('¿QUÉ ME', INK), ('CONVIENE?', ORANGE)]),
     ('en un minuto', 'CIERRE DEL DÍA', [('1 MINUTO', ORANGE)]),
     ('mes de marzo', 'PILOTO CON 5 KINES', [('MARZO', ORANGE)]),
     ('fondo sercotec', 'POSTULACIÓN A FONDOS', [('SERCOTEC', ORANGE)]),
@@ -96,8 +121,10 @@ def capa_texto(kicker, lines, k, n):
     y = (H - total) // 2 - 20
     mono = ImageFont.truetype(os.path.join(FT, 'dm-mono-latin-500-normal.ttf'), 34)
     kw = d.textlength(kicker, font=mono)
-    d.rounded_rectangle([(W - kw) / 2 - 22, y - 70, (W + kw) / 2 + 22, y - 18], 26, fill=ORANGE + (255,))
-    d.text(((W - kw) / 2, y - 64), kicker, font=mono, fill=BG)
+    top = Image.new('RGBA', (W, H), (0, 0, 0, 0)); dt = ImageDraw.Draw(top)   # etiqueta: va DELANTE del sujeto
+    ky = min(H - 150, y + total + 30)
+    dt.rounded_rectangle([(W - kw) / 2 - 22, ky, (W + kw) / 2 + 22, ky + 52], 26, fill=ORANGE + (255,))
+    dt.text(((W - kw) / 2, ky + 6), kicker, font=mono, fill=BG)
     for t, c in lines:
         tw = d.textlength(t, font=fnt)
         d.text(((W - tw) / 2 + 8, y + 10), t, font=fnt, fill=(0, 0, 0, 110))     # sombra
@@ -110,8 +137,9 @@ def capa_texto(kicker, lines, k, n):
     out.paste(big, ((W - big.width) // 2, (H - big.height) // 2))
     a = min(1, k / 5, (n - 1 - k) / 5)
     if a < 1:
-        out.putalpha(out.getchannel('A').point(lambda v: int(v * max(0, a))))
-    return out
+        for L in (out, top):
+            L.putalpha(L.getchannel('A').point(lambda v: int(v * max(0, a))))
+    return out, top
 
 
 def mayor_componente(m):
@@ -142,9 +170,21 @@ def rotoscopia(wd, base, ws):
         sh('ffmpeg', '-y', '-v', 'error', '-ss', f'{t0:.3f}', '-t', f'{t1 - t0:.3f}', '-i', base, '-vf', f'fps={FPS}', os.path.join(fd, 'f%04d.png'))
         frames = sorted(f for f in os.listdir(fd) if f.startswith('f'))
         n, prev = len(frames), None
+        f0 = np.asarray(Image.open(os.path.join(fd, frames[n // 2])).convert('L'), np.float32)
+        edge = np.abs(np.diff(f0, axis=1)).mean(0)
+        vertical, x0, x1 = False, 0, W
+        sc = {pw: min(edge[(W - pw) // 2 - 3:(W - pw) // 2 + 3].max(), edge[(W + pw) // 2 - 3:(W + pw) // 2 + 3].max()) / np.median(edge)
+              for pw in (608, 650)}                                # panel vertical centrado (zoom 1,00 / 1,07)
+        pw = max(sc, key=sc.get)
+        if sc[pw] > 3:
+            vertical, x0, x1 = True, (W - pw) // 2 + 6, (W + pw) // 2 - 6
         for k, f in enumerate(frames):
             fr = Image.open(os.path.join(fd, f)).convert('RGB')
-            m = np.array(remove(fr, only_mask=True, session=ses, post_process_mask=True))
+            if vertical:
+                mc = np.array(remove(fr.crop((x0, 0, x1, H)), only_mask=True, session=ses, post_process_mask=True))
+                m = np.zeros((H, W), np.uint8); m[:, x0:x1] = mc
+            else:
+                m = np.array(remove(fr, only_mask=True, session=ses, post_process_mask=True))
             m = mayor_componente(m).astype(np.float32)
             if prev is not None:
                 m = 0.65 * m + 0.35 * prev            # suaviza parpadeo entre cuadros
@@ -152,8 +192,10 @@ def rotoscopia(wd, base, ws):
             mask = Image.fromarray(m.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6))
             fx = min(1, k / 5, (n - 1 - k) / 5)       # entrada/salida del efecto
             dark = Image.blend(fr, Image.new('RGB', (W, H), BG), 0.55 * fx)
-            comp = dark.convert('RGBA'); comp.alpha_composite(capa_texto(kicker, lines, k, n))
+            txt, top = capa_texto(kicker, lines, k, n)
+            comp = dark.convert('RGBA'); comp.alpha_composite(txt)
             comp = comp.convert('RGB'); comp.paste(fr, (0, 0), mask)   # el sujeto queda delante del texto
+            comp = comp.convert('RGBA'); comp.alpha_composite(top); comp = comp.convert('RGB')
             comp.save(os.path.join(fd, 'c' + f[1:]))
         clip = os.path.join(wd, 'roto', f'm{i}.mp4')
         sh('ffmpeg', '-y', '-v', 'error', '-framerate', str(FPS), '-i', os.path.join(fd, 'c%04d.png'), '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', clip)
@@ -210,7 +252,7 @@ def subtitulos(wd, ws, huecos):
 def main(wd):
     base = os.path.join(wd, 'pitch_base.mp4')
     print('· transcribiendo el montaje…', flush=True)
-    ws = transcribir(wd, base)
+    ws = corregir(transcribir(wd, base))
     print('· rotoscopia…', flush=True)
     roto = rotoscopia(wd, base, ws)
     ass = subtitulos(wd, ws, [(a, b) for a, b, _ in roto])
