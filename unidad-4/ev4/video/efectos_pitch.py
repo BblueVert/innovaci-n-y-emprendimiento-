@@ -103,43 +103,81 @@ def buscar(ws, frase):
 
 
 def fit_font(d, lines, maxw, maxh):
-    size = 420
+    size = 600
     while size > 80:
         fnt = ImageFont.truetype(os.path.join(FT, 'bebas-neue-latin-400-normal.ttf'), size)
-        if max(d.textlength(t, font=fnt) for t, _ in lines) <= maxw and size * 0.9 * len(lines) <= maxh:
+        if max(d.textlength(t, font=fnt) for t, _ in lines) <= maxw and size * 0.88 * len(lines) <= maxh:
             return fnt, size
         size -= 10
     return fnt, size
 
 
 def capa_texto(kicker, lines, k, n):
-    """Texto grande animado (pop + leve deriva) para el cuadro k de n."""
+    """Texto gigante animado (pop + leve deriva) para el cuadro k de n.
+    Devuelve: relleno (va DETRÁS del sujeto), contorno blanco (va DELANTE, salvo en el rostro) y etiqueta (DELANTE)."""
     im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    fnt, size = fit_font(d, lines, 1760, 760)
-    lh = int(size * 0.9)
+    fnt, size = fit_font(d, lines, 1880, 940)
+    lh = int(size * 0.88)
     total = lh * len(lines)
-    y = (H - total) // 2 - 20
-    mono = ImageFont.truetype(os.path.join(FT, 'dm-mono-latin-500-normal.ttf'), 34)
+    y = (H - total) // 2 - 30
+    dil = Image.new('L', (W, H), 0); dd = ImageDraw.Draw(dil)       # texto engrosado
+    core = Image.new('L', (W, H), 0); dc = ImageDraw.Draw(core)     # texto normal
+    mono = ImageFont.truetype(os.path.join(FT, 'dm-mono-latin-500-normal.ttf'), 36)
     kw = d.textlength(kicker, font=mono)
-    top = Image.new('RGBA', (W, H), (0, 0, 0, 0)); dt = ImageDraw.Draw(top)   # etiqueta: va DELANTE del sujeto
-    ky = min(H - 150, y + total + 30)
-    dt.rounded_rectangle([(W - kw) / 2 - 22, ky, (W + kw) / 2 + 22, ky + 52], 26, fill=ORANGE + (255,))
-    dt.text(((W - kw) / 2, ky + 6), kicker, font=mono, fill=BG)
+    top = Image.new('RGBA', (W, H), (0, 0, 0, 0)); dt = ImageDraw.Draw(top)
+    ky = min(H - 140, y + total + 10)
+    dt.rounded_rectangle([(W - kw) / 2 - 24, ky, (W + kw) / 2 + 24, ky + 56], 28, fill=ORANGE + (255,))
+    dt.text(((W - kw) / 2, ky + 7), kicker, font=mono, fill=BG)
     for t, c in lines:
-        tw = d.textlength(t, font=fnt)
-        d.text(((W - tw) / 2 + 8, y + 10), t, font=fnt, fill=(0, 0, 0, 110))     # sombra
-        d.text(((W - tw) / 2, y), t, font=fnt, fill=c + (255,))
+        tw = d.textlength(t, font=fnt); x = (W - tw) / 2
+        d.text((x + 10, y + 12), t, font=fnt, fill=(0, 0, 0, 120))     # sombra
+        d.text((x, y), t, font=fnt, fill=c + (255,))
+        dd.text((x, y), t, font=fnt, fill=255, stroke_width=7, stroke_fill=255)
+        dc.text((x, y), t, font=fnt, fill=255)
         y += lh
+    ring = Image.fromarray(np.clip(np.asarray(dil, np.int16) - np.asarray(core, np.int16), 0, 255).astype(np.uint8))
+    ol = Image.new('RGBA', (W, H), (255, 255, 255, 0)); ol.putalpha(ring)
     e = min(1, k / 7)                       # pop de entrada
-    sc = 1.28 - 0.28 * (1 - (1 - e) ** 3) + 0.03 * (k / n)   # + deriva lenta
-    big = im.resize((int(W * sc), int(H * sc)), Image.BICUBIC)
-    out = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    out.paste(big, ((W - big.width) // 2, (H - big.height) // 2))
+    sc = 1.22 - 0.22 * (1 - (1 - e) ** 3) + 0.025 * (k / n)   # + deriva lenta
+    res = []
+    for L in (im, ol):
+        big = L.resize((int(W * sc), int(H * sc)), Image.BICUBIC)
+        o = Image.new('RGBA', (W, H), (0, 0, 0, 0)); o.paste(big, ((W - big.width) // 2, (H - big.height) // 2)); res.append(o)
+    out, ol = res
     a = min(1, k / 5, (n - 1 - k) / 5)
     if a < 1:
-        for L in (out, top):
+        for L in (out, ol, top):
             L.putalpha(L.getchannel('A').point(lambda v: int(v * max(0, a))))
-    return out, top
+    return out, ol, top
+
+
+FACE = None
+
+
+def rostro(fr, prev):
+    """Caja del rostro (detector Haar de OpenCV); se queda con la detección más grande. Si no detecta, usa la anterior."""
+    global FACE
+    import cv2
+    if FACE is None:
+        FACE = cv2.CascadeClassifier(os.path.join(HERE, 'modelos', 'haarcascade_frontalface_default.xml'))
+    g = cv2.cvtColor(np.asarray(fr), cv2.COLOR_RGB2GRAY)
+    r = FACE.detectMultiScale(g, 1.1, 5, minSize=(110, 110))
+    if len(r) == 0:
+        return prev
+    x, y, w, h = max(r.tolist(), key=lambda b: b[2] * b[3])
+    if prev is not None:                     # suaviza el movimiento de la caja
+        x, y, w, h = [int(0.6 * a + 0.4 * b) for a, b in zip((x, y, w, h), prev)]
+    return (x, y, w, h)
+
+
+def mascara_rostro(box):
+    """Elipse difuminada que cubre rostro + pelo: ahí NO se dibuja el contorno blanco."""
+    m = Image.new('L', (W, H), 0)
+    if box:
+        x, y, w, h = box
+        ImageDraw.Draw(m).ellipse([x - 0.28 * w, y - 0.45 * h, x + 1.28 * w, y + 1.3 * h], fill=255)
+        m = m.filter(ImageFilter.GaussianBlur(18))
+    return m
 
 
 def mayor_componente(m):
@@ -169,7 +207,7 @@ def rotoscopia(wd, base, ws):
             os.remove(os.path.join(fd, f))
         sh('ffmpeg', '-y', '-v', 'error', '-ss', f'{t0:.3f}', '-t', f'{t1 - t0:.3f}', '-i', base, '-vf', f'fps={FPS}', os.path.join(fd, 'f%04d.png'))
         frames = sorted(f for f in os.listdir(fd) if f.startswith('f'))
-        n, prev = len(frames), None
+        n, prev, fbox = len(frames), None, None
         f0 = np.asarray(Image.open(os.path.join(fd, frames[n // 2])).convert('L'), np.float32)
         edge = np.abs(np.diff(f0, axis=1)).mean(0)
         vertical, x0, x1 = False, 0, W
@@ -192,10 +230,14 @@ def rotoscopia(wd, base, ws):
             mask = Image.fromarray(m.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6))
             fx = min(1, k / 5, (n - 1 - k) / 5)       # entrada/salida del efecto
             dark = Image.blend(fr, Image.new('RGB', (W, H), BG), 0.55 * fx)
-            txt, top = capa_texto(kicker, lines, k, n)
+            txt, ol, top = capa_texto(kicker, lines, k, n)
             comp = dark.convert('RGBA'); comp.alpha_composite(txt)
             comp = comp.convert('RGB'); comp.paste(fr, (0, 0), mask)   # el sujeto queda delante del texto
-            comp = comp.convert('RGBA'); comp.alpha_composite(top); comp = comp.convert('RGB')
+            fbox = rostro(fr, fbox)
+            # contorno blanco por encima del sujeto (para leer la palabra completa), nunca sobre el rostro
+            sobre = np.asarray(mask, np.float32) / 255 * (1 - np.asarray(mascara_rostro(fbox), np.float32) / 255)
+            ol.putalpha(Image.fromarray((np.asarray(ol.getchannel('A'), np.float32) * sobre).astype(np.uint8)))
+            comp = comp.convert('RGBA'); comp.alpha_composite(ol); comp.alpha_composite(top); comp = comp.convert('RGB')
             comp.save(os.path.join(fd, 'c' + f[1:]))
         clip = os.path.join(wd, 'roto', f'm{i}.mp4')
         sh('ffmpeg', '-y', '-v', 'error', '-framerate', str(FPS), '-i', os.path.join(fd, 'c%04d.png'), '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', clip)
