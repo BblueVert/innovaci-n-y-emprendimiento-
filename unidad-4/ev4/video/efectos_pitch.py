@@ -19,7 +19,7 @@ FIX = {'inacaprancagua': 'INACAP Rancagua', 'inacap': 'INACAP', 'benzina': 'benc
 # frases mal reconocidas → texto correcto (se reparte el tiempo entre las palabras nuevas)
 FRASES = [('inacaprancaba', 'INACAP Rancagua'), ('inacaprancagua', 'INACAP Rancagua'), ('aguas buenas', 'Aguas Buenas'),
           ('o higgins', "O'Higgins"), ('region dojin', "región de O'Higgins"), ('agenda pro', 'AgendaPro'),
-          ('pudo realizar', 'pudo revisar'), ('en confundo', 'en conjunto'), ('quinizologia', 'kinesiología'),
+          ('pudo realizar', 'pudo revisar'), ('en confundo', 'en conjunto'), ('quinizologia', 'kinesiología'), ('quincealogia', 'kinesiología'),
           ('san profe', 'salud. Profe,'), ('fondos sercotec', 'fondos Sercotec')]
 
 
@@ -303,11 +303,11 @@ def main(wd):
     roto = rotoscopia(wd, base, ws)
     ass = subtitulos(wd, ws, [(a, b) for a, b, _ in roto])
     print('· render final…', flush=True)
-    ins, fc, last = ['-i', base], [], '0:v'
+    ins, fc, last, nin = ['-i', base], [], '0:v', 1
     fin_clau = (buscar(ws, 'kinesiologos en') or (40, 40))[1] + 0.4     # fin de la parte de Claudia
     for j, (png, t0, t1, lado, (cw, chh)) in enumerate(tarjetas(wd, ws, fin_clau)):
-        k = len(ins) // 2; d = t1 - t0
-        ins += ['-loop', '1', '-t', f'{d:.3f}', '-i', png]
+        k, d = nin, t1 - t0
+        ins += ['-loop', '1', '-t', f'{d:.3f}', '-i', png]; nin += 1
         x = 90 if lado == 'L' else W - 90 - cw + 30
         sgn = -1 if lado == 'L' else 1           # entra deslizándose desde su borde
         y = 330 if lado == 'L' else 300
@@ -315,8 +315,8 @@ def main(wd):
                   f"[{last}][t{j}]overlay=x='{x}+{sgn}*180*pow(max(0\\,1-(t-{t0:.3f})/0.4)\\,3)':y={y}:eof_action=pass[c{j}]")
         last = f'c{j}'
     for k0, (a, b, clip) in enumerate(roto, 1):
-        k = len(ins) // 2
-        ins += ['-i', clip]
+        k = nin
+        ins += ['-i', clip]; nin += 1
         fc.append(f'[{k}:v]setpts=PTS+{a:.3f}/TB[r{k}];[{last}][r{k}]overlay=eof_action=pass[o{k}]'); last = f'o{k}'
     fc.append(f"[{last}]ass={ass}:fontsdir={FT}[v]")
     final = os.path.join(wd, 'Pitch_Copiloto_Kine.mp4')
