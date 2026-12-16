@@ -112,7 +112,7 @@ def fit_font(d, lines, maxw, maxh):
     return fnt, size
 
 
-def capa_texto(kicker, lines, k, n):
+def capa_texto(kicker, lines, k, n, cara_abajo=None):
     """Texto gigante animado (pop + leve deriva) para el cuadro k de n.
     Devuelve: relleno (va DETRÁS del sujeto), contorno blanco (va DELANTE, salvo en el rostro) y etiqueta (DELANTE)."""
     im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
@@ -120,12 +120,14 @@ def capa_texto(kicker, lines, k, n):
     lh = int(size * 0.88)
     total = lh * len(lines)
     y = (H - total) // 2 - 30
+    if cara_abajo and len(lines) == 1:          # una línea: bajo el rostro (sobre el pecho), para que no lo tape
+        y = int(min(H - total - 95, max(y, cara_abajo - 0.12 * total)))
     dil = Image.new('L', (W, H), 0); dd = ImageDraw.Draw(dil)       # texto engrosado
     core = Image.new('L', (W, H), 0); dc = ImageDraw.Draw(core)     # texto normal
     mono = ImageFont.truetype(os.path.join(FT, 'dm-mono-latin-500-normal.ttf'), 36)
     kw = d.textlength(kicker, font=mono)
     top = Image.new('RGBA', (W, H), (0, 0, 0, 0)); dt = ImageDraw.Draw(top)
-    ky = min(H - 140, y + total + 10)
+    ky = min(H - 76, y + total + 10)
     dt.rounded_rectangle([(W - kw) / 2 - 24, ky, (W + kw) / 2 + 24, ky + 56], 28, fill=ORANGE + (255,))
     dt.text(((W - kw) / 2, ky + 7), kicker, font=mono, fill=BG)
     for t, c in lines:
@@ -208,6 +210,8 @@ def rotoscopia(wd, base, ws):
         sh('ffmpeg', '-y', '-v', 'error', '-ss', f'{t0:.3f}', '-t', f'{t1 - t0:.3f}', '-i', base, '-vf', f'fps={FPS}', os.path.join(fd, 'f%04d.png'))
         frames = sorted(f for f in os.listdir(fd) if f.startswith('f'))
         n, prev, fbox = len(frames), None, None
+        fm = rostro(Image.open(os.path.join(fd, frames[n // 2])).convert('RGB'), None)
+        cara_abajo = fm[1] + fm[3] if fm else None
         f0 = np.asarray(Image.open(os.path.join(fd, frames[n // 2])).convert('L'), np.float32)
         edge = np.abs(np.diff(f0, axis=1)).mean(0)
         vertical, x0, x1 = False, 0, W
@@ -230,7 +234,7 @@ def rotoscopia(wd, base, ws):
             mask = Image.fromarray(m.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6))
             fx = min(1, k / 5, (n - 1 - k) / 5)       # entrada/salida del efecto
             dark = Image.blend(fr, Image.new('RGB', (W, H), BG), 0.55 * fx)
-            txt, ol, top = capa_texto(kicker, lines, k, n)
+            txt, ol, top = capa_texto(kicker, lines, k, n, cara_abajo)
             comp = dark.convert('RGBA'); comp.alpha_composite(txt)
             comp = comp.convert('RGB'); comp.paste(fr, (0, 0), mask)   # el sujeto queda delante del texto
             fbox = rostro(fr, fbox)
