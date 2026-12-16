@@ -221,7 +221,6 @@ def subtitulos(wd, ws, huecos):
         end = c[-1][1] + 0.25
         if ci + 1 < len(chunks):
             end = min(end, chunks[ci + 1][0][0])
-        rot = (-2, 1.5, -1, 2)[ci % 4]                 # leve inclinación alternada: tono lúdico
         for i, w in enumerate(c):
             a = c[0][0] if i == 0 else w[0]
             b = c[i + 1][0] if i + 1 < len(c) else end
@@ -237,7 +236,7 @@ def subtitulos(wd, ws, huecos):
                     parts.append(t)
                 else:
                     parts.append(r'{\alpha&H70&}' + t + r'{\r}')
-            head = r'{\frz' + str(rot) + (r'\fad(90,0)\move(960,1000,960,975,0,140)' if i == 0 else r'\pos(960,975)') + '}'
+            head = r'{' + (r'\fad(90,0)\move(960,1000,960,975,0,140)' if i == 0 else r'\pos(960,975)') + '}'
             ev.append(f'Dialogue: 0,{ts(a)},{ts(b)},Cap,,0,0,0,,{head}' + ' '.join(parts))
     ass = os.path.join(wd, 'subtitulos.ass')
     open(ass, 'w').write('\n'.join([
@@ -249,6 +248,53 @@ def subtitulos(wd, ws, huecos):
     return ass
 
 
+# ---------------------------------------------------------------- 4. tarjetas de datos en los lados desenfocados (video de Claudia)
+# (frase que la activa, lado, etiqueta, título, líneas)
+TARJETAS = [
+    ('somos francisco', 'L', 'EL EQUIPO', 'DISEÑO DIGITAL', ['Francisco Ahumada', 'Claudia Cifuentes', 'Néstor Rivera', 'Benjamín Vera Yáñez']),
+    ('estudiantes de diseno', 'R', 'DESDE', 'INACAP RANCAGUA', ['Innovación y', 'Emprendimiento III']),
+    ('josselyn toledo', 'L', 'LA USUARIA', 'JOSSELYN TOLEDO', ['Kinesióloga independiente', 'San Fernando, O’Higgins']),
+    ('cuatro lugares', 'R', 'ATIENDE EN', '4 LUGARES', ['01  Clínica', '02  Domicilios', '03  Piscina temperada', '04  Gimnasio']),
+    ('un domicilio', 'L', 'DOMICILIO RURAL', 'AGUAS BUENAS', ['30 min de camino', 'que nadie le paga']),
+    ('como ella', 'R', 'EL MERCADO', '~1.500 KINES', ['en la Región de O’Higgins', 'con el mismo problema']),
+]
+
+
+def tarjeta(path, kicker, titulo, lineas):
+    cw = 500
+    body = ImageFont.truetype(os.path.join(FT, 'plus-jakarta-sans-latin-500-normal.ttf'), 30)
+    mono = ImageFont.truetype(os.path.join(FT, 'dm-mono-latin-500-normal.ttf'), 22)
+    tf = ImageFont.truetype(os.path.join(FT, 'bebas-neue-latin-400-normal.ttf'), 76)
+    ch = 150 + 44 * len(lineas)
+    im = Image.new('RGBA', (cw + 30, ch + 30), (0, 0, 0, 0))
+    sh_ = Image.new('RGBA', im.size, (0, 0, 0, 0)); ImageDraw.Draw(sh_).rounded_rectangle([10, 16, cw + 10, ch + 16], 28, fill=(0, 0, 0, 120))
+    im.alpha_composite(sh_.filter(ImageFilter.GaussianBlur(10)))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, cw, ch], 28, fill=BG + (228,), outline=(255, 255, 255, 40), width=2)
+    d.rectangle([0, 34, 8, 74], fill=ORANGE)
+    d.text((34, 28), kicker, font=mono, fill=ORANGE)
+    d.text((34, 56), titulo, font=tf, fill=INK)
+    for i, l in enumerate(lineas):
+        d.text((34, 146 + 44 * i), l, font=body, fill=(205, 198, 225))
+    im.save(path)
+    return im.size
+
+
+def tarjetas(wd, ws, fin):
+    """Devuelve [(png, t0, t1, lado, (w, h))] para las tarjetas de Claudia."""
+    os.makedirs(os.path.join(wd, 'gfx'), exist_ok=True)
+    hits = []
+    for i, (frase, lado, k, t, ls) in enumerate(TARJETAS):
+        r = buscar(ws, frase)
+        if r and r[0] < fin:
+            png = os.path.join(wd, 'gfx', f'tarjeta{i}.png')
+            hits.append([png, r[0], None, lado, tarjeta(png, k, t, ls)])
+    for i, h in enumerate(hits):          # cada tarjeta dura hasta que llega la siguiente del mismo lado (máx. 9 s)
+        nxt = [x[1] for x in hits[i + 1:] if x[3] == h[3]]
+        h[2] = min(h[1] + 9, nxt[0] if nxt else fin, fin)
+    return hits
+
+
 def main(wd):
     base = os.path.join(wd, 'pitch_base.mp4')
     print('· transcribiendo el montaje…', flush=True)
@@ -258,7 +304,18 @@ def main(wd):
     ass = subtitulos(wd, ws, [(a, b) for a, b, _ in roto])
     print('· render final…', flush=True)
     ins, fc, last = ['-i', base], [], '0:v'
-    for k, (a, b, clip) in enumerate(roto, 1):
+    fin_clau = (buscar(ws, 'kinesiologos en') or (40, 40))[1] + 0.4     # fin de la parte de Claudia
+    for j, (png, t0, t1, lado, (cw, chh)) in enumerate(tarjetas(wd, ws, fin_clau)):
+        k = len(ins) // 2; d = t1 - t0
+        ins += ['-loop', '1', '-t', f'{d:.3f}', '-i', png]
+        x = 90 if lado == 'L' else W - 90 - cw + 30
+        sgn = -1 if lado == 'L' else 1           # entra deslizándose desde su borde
+        y = 330 if lado == 'L' else 300
+        fc.append(f"[{k}:v]format=rgba,fade=t=in:st=0:d=0.3:alpha=1,fade=t=out:st={max(0, d - 0.3):.3f}:d=0.3:alpha=1,setpts=PTS+{t0:.3f}/TB[t{j}];"
+                  f"[{last}][t{j}]overlay=x='{x}+{sgn}*180*pow(max(0\\,1-(t-{t0:.3f})/0.4)\\,3)':y={y}:eof_action=pass[c{j}]")
+        last = f'c{j}'
+    for k0, (a, b, clip) in enumerate(roto, 1):
+        k = len(ins) // 2
         ins += ['-i', clip]
         fc.append(f'[{k}:v]setpts=PTS+{a:.3f}/TB[r{k}];[{last}][r{k}]overlay=eof_action=pass[o{k}]'); last = f'o{k}'
     fc.append(f"[{last}]ass={ass}:fontsdir={FT}[v]")

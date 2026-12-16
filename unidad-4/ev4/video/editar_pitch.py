@@ -28,11 +28,16 @@ MONO = lambda s: font('dm-mono-latin-500-normal.ttf', s)
 # ---------------------------------------------------------------- partes del pitch (orden del instrumento 4.1.3.2)
 # cortes: lista de (inicio, fin) en segundos del archivo original; 'auto' = quitar silencios > 0,45 s
 PARTES = [
-    dict(id='clau1', src='clau1.mp4', quien='Claudia Cifuentes', sec='Pitch', cortes=[(0.0, 5.32)], rotulo=False),
-    dict(id='clau2', src='clau2.mp4', quien='Claudia Cifuentes', sec='01 · Quién eres', cortes='auto'),
-    dict(id='nestor', src='nestor.mov', quien='Néstor Rivera', sec='02 · Qué haces', cortes='auto'),
+    dict(id='clau1', src='clau1.mp4', quien='Claudia Cifuentes', sec='Pitch', cortes=[(0.0, 5.32)], rotulo=False,
+         luz="curves=all='0/0 0.12/0.16 0.4/0.5 0.75/0.85 1/1'"),
+    dict(id='clau2', src='clau2.mp4', quien='Claudia Cifuentes', sec='01 · Quién eres', cortes='auto',
+         luz="curves=all='0/0 0.12/0.16 0.4/0.5 0.75/0.85 1/1'"),
+    dict(id='nestor', src='nestor.mov', quien='Néstor Rivera', sec='02 · Qué haces', cortes='auto',
+         quitar=[(24.14, 24.56),    # «cuánto gana por… por hora» → queda un solo «por»
+                 (28.56, 29.34)]),  # «cobrar por cada tramo / cada tramo rural» → «cobrar por cada tramo rural»
     dict(id='francisco', src='francisco', quien='Francisco Ahumada', sec='03 · Por qué es único', cortes='auto'),
-    dict(id='benja', src='benja.mp4', quien='Benjamín Vera Yáñez', sec='04 · Objetivo', denoise=True, cortes=[
+    dict(id='benja', src='benja.mp4', quien='Benjamín Vera Yáñez', sec='04 · Objetivo', denoise=True,
+         luz="curves=all='0/0 0.12/0.2 0.35/0.52 0.65/0.8 1/1',eq=saturation=1.05", cortes=[
         (9.62, 15.56),    # Queremos que los especialistas en kinesiología ... región de O'Higgins
         (28.62, 32.58),   # dejen de basar sus noches trabajando en ordenar sus cuentas
         (42.40, 48.70),   # y comiencen, a partir de la recopilación de sus propios datos, a decidir dónde atender, cuánto cobrar
@@ -40,10 +45,10 @@ PARTES = [
         (100.17, 107.03), # El mes de noviembre, Josselyn pudo revisar nuestro prototipo ...
         (112.14, 114.24), # y a partir de la grabación de esa reunión
         (117.96, 120.06), # podemos reunir hallazgos y patrones
-        (132.40, 138.28), # Según el itinerario planteado en nuestro proyecto, el lanzamiento e implementación
+        (133.12, 138.28), # (sin el «según» repetido) Según el itinerario planteado en nuestro proyecto, el lanzamiento e implementación
         (138.66, 143.76), # de este sistema sería en marzo del próximo año, partiendo con un sistema piloto
         (156.33, 160.36), # con la participación de 5 especialistas en kinesiología de la región
-        (172.13, 177.39), # Con estos resultados esperamos poder postular a fondos Sercotec
+        (173.50, 177.39), # (sin el «con estos resultados» repetido) Con estos resultados esperamos poder postular a fondos Sercotec
         (181.36, 186.52), # pudiendo así llegar a más lugares del país y a nuevos especialistas y áreas de salud
         (202.60, 205.95), # Profe, para que pueda terminar de revisar nuestros trabajos
         (216.09, 219.65), # también le dejamos aquí un QR al prototipo
@@ -155,7 +160,7 @@ def grado(src, cortes):
     gamma = min(1.35, max(0.85, np.log(0.47) / np.log(max(0.05, y))))
     return (f'colorchannelmixer=rr={g[0]:.3f}:gg={g[1]:.3f}:bb={g[2]:.3f},'
             f'eq=gamma={gamma:.3f}:contrast=1.06:saturation=1.12,'
-            'colorbalance=rs=-0.03:gs=-0.01:bs=0.04:rh=0.04:gh=0.01:bh=-0.03')
+            'colorbalance=rs=-0.01:bs=0.015:rh=0.035:gh=0.01:bh=-0.025')
 
 
 # ---------------------------------------------------------------- render de cada parte
@@ -169,9 +174,18 @@ def render_parte(p, wd):
         fijo(os.path.join(wd, 'gfx', 'pend.png'), 3, out)
         return out, None
     cortes = auto_cortes(src) if p['cortes'] == 'auto' else p['cortes']
+    for q0, q1 in p.get('quitar', []):                 # repeticiones/autocorrecciones detectadas al escuchar
+        nuevo = []
+        for s, e in cortes:
+            if q1 <= s or q0 >= e:
+                nuevo.append((s, e))
+            else:
+                if q0 > s + 0.05: nuevo.append((s, q0))
+                if q1 < e - 0.05: nuevo.append((q1, e))
+        cortes = nuevo
     clean = os.path.join(wd, 'partes', p['id'] + '_voz.wav')
     limpiar_audio(src, clean)
-    look = grado(src, cortes)
+    look = grado(src, cortes) + (',' + p['luz'] if p.get('luz') else '')
     rotulo(os.path.join(wd, 'gfx', p['id'] + '_rot.png'), p['quien'], p['sec'])
     inputs, fc, va = [], [], []
     for i, (s, e) in enumerate(cortes):
@@ -198,7 +212,7 @@ def render_parte(p, wd):
         inputs += ['-loop', '1', '-i', os.path.join(wd, 'gfx', 'qr.png')]
         fc.append(f'[{k}:v]format=rgba,fade=t=in:st={t0:.2f}:d=0.4:alpha=1[q];[{last}][q]overlay=0:0:shortest=1[vq]')
         last = 'vq'
-    fc.append(f'[{last}]vignette=angle=PI/5.5,format=yuv420p[vo]')
+    fc.append(f'[{last}]vignette=angle=PI/7,format=yuv420p[vo]')
     sh('ffmpeg', '-y', '-v', 'error', *inputs, '-filter_complex', ';'.join(fc), '-map', '[vo]', '-map', '[ao]',
        '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-r', str(FPS), '-video_track_timescale', '15360',
        '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-ar', '48000', out)
