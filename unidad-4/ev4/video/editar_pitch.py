@@ -36,7 +36,8 @@ PARTES = [
          quitar=[(24.14, 24.56),    # «cuánto gana por… por hora» → queda un solo «por»
                  (28.56, 29.34)]),  # «cobrar por cada tramo / cada tramo rural» → «cobrar por cada tramo rural»
     dict(id='francisco', src='francisco.mp4', quien='Francisco Ahumada', sec='03 · Por qué es único', cortes='auto',
-         quitar=[(0.0, 1.25)],     # arranque arrastrado antes de «Las apps…»
+         quitar=[(0.0, 1.25),      # arranque arrastrado antes de «Las apps…»
+                 (22.62, 28.08)],  # pausa larga sin voz (ruido bajo que no detecta silencedetect)
          luz="curves=all='0/0 0.12/0.16 0.4/0.5 0.75/0.85 1/1'"),
     dict(id='benja', src='benja.mp4', quien='Benjamín Vera Yáñez', sec='04 · Objetivo', denoise=True,
          luz="curves=all='0/0 0.12/0.2 0.35/0.52 0.65/0.8 1/1',eq=saturation=1.05", cortes=[
@@ -235,8 +236,16 @@ def main(wd):
     for x in ('partes', 'gfx'):
         os.makedirs(os.path.join(wd, x), exist_ok=True)
     clips, info = [], []
+    solo = [x for x in os.environ.get('SOLO', '').split(',') if x]   # SOLO=francisco → re-renderiza solo esa parte
+    prev = {}
+    if solo and os.path.exists(os.path.join(wd, 'resumen.json')):
+        prev = {(r[0], r[1]): r[3] for r in json.load(open(os.path.join(wd, 'resumen.json')))}
     for p in PARTES:
-        out, cortes = render_parte(p, wd)
+        reuse = os.path.join(wd, 'partes', p['id'] + '.mp4')
+        if solo and p['id'] not in solo and os.path.exists(reuse):
+            out, cortes = reuse, prev.get((p['quien'], p['sec']))
+        else:
+            out, cortes = render_parte(p, wd)
         clips.append(out); info.append((p['quien'], p['sec'], dur(out), cortes))
         print(f'{p["sec"]:24s} {p["quien"]:22s} {dur(out):6.1f} s', flush=True)
     placa(os.path.join(wd, 'gfx', 'cierre.png'), 'COPILOTO KINE', [('SABE CUÁNTO GANAS', INK), ('Y QUÉ TE CONVIENE', ACC)],
