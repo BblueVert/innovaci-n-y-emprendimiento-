@@ -20,7 +20,7 @@ FIX = {'inacaprancagua': 'INACAP Rancagua', 'inacap': 'INACAP', 'benzina': 'benc
 FRASES = [('inacaprancaba', 'INACAP Rancagua'), ('inacaprancagua', 'INACAP Rancagua'), ('aguas buenas', 'Aguas Buenas'),
           ('o higgins', "O'Higgins"), ('region dojin', "región de O'Higgins"), ('agenda pro', 'AgendaPro'),
           ('pudo realizar', 'pudo revisar'), ('en confundo', 'en conjunto'), ('quinizologia', 'kinesiología'), ('quincealogia', 'kinesiología'),
-          ('san profe', 'salud. Profe,'), ('cuatro siglos', 'cuatro ciclos'), ('ya no la inventamos', 'No la inventamos'), ('un al lado rural', 'un traslado rural'),
+          ('san profe', 'salud. Profe,'), ('cuatro siglos', 'cuatro ciclos'), ('copiloto guinea', 'Copiloto Kine'), ('copiloto quini', 'Copiloto Kine'), ('ya no la inventamos', 'No la inventamos'), ('un al lado rural', 'un traslado rural'),
           ('9 990', '$9.990'), ('plus las apps', 'Las apps'), ('esta obligacion', 'esta aplicación'),
           ('solos gendas', 'solo agendan'), ('solo agenda', 'solo agendan'), ('son la agenda', 'solo agendan'), ('fondos sercotec', 'fondos Sercotec')]
 
@@ -200,6 +200,9 @@ def mayor_componente(m):
 
 
 def rotoscopia(wd, base, ws):
+    meta = os.path.join(wd, 'roto', 'meta.json')
+    if os.environ.get('REUSAR_ROTO') and os.path.exists(meta):      # solo cambian subtítulos/tarjetas
+        return [tuple(x) for x in json.load(open(meta))]
     from rembg import new_session, remove
     ses = new_session('u2net_human_seg')
     out = []
@@ -250,6 +253,7 @@ def rotoscopia(wd, base, ws):
         clip = os.path.join(wd, 'roto', f'm{i}.mp4')
         sh('ffmpeg', '-y', '-v', 'error', '-framerate', str(FPS), '-i', os.path.join(fd, 'c%04d.png'), '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', clip)
         out.append((t0, t0 + n / FPS, clip)); print(f'  rotoscopia {t0:6.2f}s  {lines[0][0]}', flush=True)
+    json.dump(out, open(meta, 'w'))
     return out
 
 
