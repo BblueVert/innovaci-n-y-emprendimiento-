@@ -14,13 +14,14 @@ ORANGE, YELLOW, INK, BG = (255, 107, 53), (245, 165, 36), (245, 242, 250), (18, 
 # palabras que el reconocimiento escribe mal → forma correcta en pantalla
 FIX = {'inacaprancagua': 'INACAP Rancagua', 'inacap': 'INACAP', 'benzina': 'bencina', 'cercotec': 'Sercotec', 'petrotipo': 'prototipo',
        'pretotipo': 'prototipo', 'madera': 'manera', 'síntema': 'sistema', 'tender': 'atender', 'anotan': 'anota', 'jocelyn': 'Josselyn',
-       'joselyn': 'Josselyn', 'agenda pro': 'AgendaPro', 'quine': 'Kine', 'kine.': 'Kine.', 'plantado': 'planteado', 'podiendo': 'pudiendo'}
+       'joselyn': 'Josselyn', 'kini': 'Kine', 'kini.': 'Kine.', 'agenda pro': 'AgendaPro', 'quine': 'Kine', 'kine.': 'Kine.', 'plantado': 'planteado', 'podiendo': 'pudiendo'}
 
 # frases mal reconocidas → texto correcto (se reparte el tiempo entre las palabras nuevas)
 FRASES = [('inacaprancaba', 'INACAP Rancagua'), ('inacaprancagua', 'INACAP Rancagua'), ('aguas buenas', 'Aguas Buenas'),
           ('o higgins', "O'Higgins"), ('region dojin', "región de O'Higgins"), ('agenda pro', 'AgendaPro'),
           ('pudo realizar', 'pudo revisar'), ('en confundo', 'en conjunto'), ('quinizologia', 'kinesiología'), ('quincealogia', 'kinesiología'),
-          ('san profe', 'salud. Profe,'), ('cuatro siglos', 'cuatro ciclos'), ('esta obligacion', 'esta aplicación'),
+          ('san profe', 'salud. Profe,'), ('cuatro siglos', 'cuatro ciclos'), ('ya no la inventamos', 'No la inventamos'), ('un al lado rural', 'un traslado rural'),
+          ('9 990', '$9.990'), ('plus las apps', 'Las apps'), ('esta obligacion', 'esta aplicación'),
           ('solos gendas', 'solo agendan'), ('solo agenda', 'solo agendan'), ('son la agenda', 'solo agendan'), ('fondos sercotec', 'fondos Sercotec')]
 
 
@@ -308,9 +309,9 @@ TARJETAS = [
     ('como ella', 'R', 'EL MERCADO', '~1.500 KINES', ['en la Región de O’Higgins', 'con el mismo problema']),
 ]
 TARJETAS_FRAN = [
-    ('las apps', 'L', 'HOY USA', 'APPS + EXCEL', ['Las apps solo agendan', 'Las planillas, a mano']),
+    ('agendan', 'L', 'HOY USA', 'APPS + EXCEL', ['Las apps solo agendan', 'Las planillas, a mano']),
     ('la unica', 'R', 'LA ÚNICA QUE CRUZA', 'TODO EN UNO', ['01  Agenda', '02  Traslado rural', '03  Impuestos', '04  Experiencia del paciente']),
-    ('no lo inventamos', 'L', 'VALIDADA EN', '4 CICLOS', ['Con la propia Josselyn', 'y con Sercotec']),
+    ('no la inventamos', 'L', 'VALIDADA EN', '4 CICLOS', ['Con la propia Josselyn', 'y con Sercotec']),
     ('con tres meses', 'R', 'PRECIO', '$9.990 / MES', ['3 meses gratis', '1 tramo rural ya la paga']),
 ]
 
@@ -361,10 +362,10 @@ def main(wd):
     print('· render final…', flush=True)
     ins, fc, last, nin = ['-i', base], [], '0:v', 1
     fin_clau = (buscar(ws, 'kinesiologos en') or (40, 40))[1] + 0.4     # fin de la parte de Claudia
-    fr0 = buscar(ws, 'las apps'); fr1 = buscar(ws, 'esta aplicacion') or buscar(ws, 'paga esta')
+    fr0 = buscar(ws, 'las apps') or buscar(ws, 'solo agendan'); fr1 = buscar(ws, 'esta aplicacion') or buscar(ws, 'paga esta')
     grupo = tarjetas(wd, ws, fin_clau)
     if fr0 and fr1:
-        grupo += tarjetas(wd, ws, fr1[1] + 0.4, TARJETAS_FRAN, fr0[0] - 0.2, 'f')
+        grupo += tarjetas(wd, ws, fr1[1] + 0.4, TARJETAS_FRAN, fr0[0] - 2.5, 'f')
     for j, (png, t0, t1, lado, (cw, chh)) in enumerate(grupo):
         k, d = nin, t1 - t0
         ins += ['-loop', '1', '-t', f'{d:.3f}', '-i', png]; nin += 1

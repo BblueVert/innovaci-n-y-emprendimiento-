@@ -36,7 +36,7 @@ PARTES = [
          quitar=[(24.14, 24.56),    # «cuánto gana por… por hora» → queda un solo «por»
                  (28.56, 29.34)]),  # «cobrar por cada tramo / cada tramo rural» → «cobrar por cada tramo rural»
     dict(id='francisco', src='francisco.mp4', quien='Francisco Ahumada', sec='03 · Por qué es único', cortes='auto',
-         quitar=[(0.0, 1.25),      # arranque arrastrado antes de «Las apps…»
+         quitar=[(0.0, 0.6),       # inicio sin voz (deja ~0,4 s de margen para la transición antes de «Las apps…»)
                  (22.62, 28.08)],  # pausa larga sin voz (ruido bajo que no detecta silencedetect)
          luz="curves=all='0/0 0.12/0.16 0.4/0.5 0.75/0.85 1/1'"),
     dict(id='benja', src='benja.mp4', quien='Benjamín Vera Yáñez', sec='04 · Objetivo', denoise=True,
