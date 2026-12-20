@@ -20,7 +20,8 @@ FIX = {'inacaprancagua': 'INACAP Rancagua', 'inacap': 'INACAP', 'benzina': 'benc
 FRASES = [('inacaprancaba', 'INACAP Rancagua'), ('inacaprancagua', 'INACAP Rancagua'), ('aguas buenas', 'Aguas Buenas'),
           ('o higgins', "O'Higgins"), ('region dojin', "región de O'Higgins"), ('agenda pro', 'AgendaPro'),
           ('pudo realizar', 'pudo revisar'), ('en confundo', 'en conjunto'), ('quinizologia', 'kinesiología'), ('quincealogia', 'kinesiología'),
-          ('san profe', 'salud. Profe,'), ('fondos sercotec', 'fondos Sercotec')]
+          ('san profe', 'salud. Profe,'), ('cuatro siglos', 'cuatro ciclos'), ('esta obligacion', 'esta aplicación'),
+          ('solos gendas', 'solo agendan'), ('solo agenda', 'solo agendan'), ('son la agenda', 'solo agendan'), ('fondos sercotec', 'fondos Sercotec')]
 
 
 def corregir(ws):
@@ -48,6 +49,8 @@ MOMENTOS = [
     ('ganancia real', 'CADA ATENCIÓN EN', [('GANANCIA', INK), ('REAL', ORANGE)]),
     ('realizo que le conviene', 'LA PREGUNTA DE JOSSELYN', [('¿QUÉ ME', INK), ('CONVIENE?', ORANGE)]),
     ('en un minuto', 'CIERRE DEL DÍA', [('1 MINUTO', ORANGE)]),
+    ('21 de 21', 'COMPLETA SIN ERRORES', [('21/21 TAREAS', ORANGE)]),
+    ('y cuesta', 'AL MES · 3 MESES GRATIS', [('$9.990', ORANGE)]),
     ('mes de marzo', 'PILOTO CON 5 KINES', [('MARZO', ORANGE)]),
     ('fondo sercotec', 'POSTULACIÓN A FONDOS', [('SERCOTEC', ORANGE)]),
 ]
@@ -304,6 +307,12 @@ TARJETAS = [
     ('un domicilio', 'L', 'DOMICILIO RURAL', 'AGUAS BUENAS', ['30 min de camino', 'que nadie le paga']),
     ('como ella', 'R', 'EL MERCADO', '~1.500 KINES', ['en la Región de O’Higgins', 'con el mismo problema']),
 ]
+TARJETAS_FRAN = [
+    ('las apps', 'L', 'HOY USA', 'APPS + EXCEL', ['Las apps solo agendan', 'Las planillas, a mano']),
+    ('la unica', 'R', 'LA ÚNICA QUE CRUZA', 'TODO EN UNO', ['01  Agenda', '02  Traslado rural', '03  Impuestos', '04  Experiencia del paciente']),
+    ('no lo inventamos', 'L', 'VALIDADA EN', '4 CICLOS', ['Con la propia Josselyn', 'y con Sercotec']),
+    ('con tres meses', 'R', 'PRECIO', '$9.990 / MES', ['3 meses gratis', '1 tramo rural ya la paga']),
+]
 
 
 def tarjeta(path, kicker, titulo, lineas):
@@ -326,14 +335,15 @@ def tarjeta(path, kicker, titulo, lineas):
     return im.size
 
 
-def tarjetas(wd, ws, fin):
+def tarjetas(wd, ws, fin, lista=None, ini=0.0, tag='c'):
     """Devuelve [(png, t0, t1, lado, (w, h))] para las tarjetas de Claudia."""
     os.makedirs(os.path.join(wd, 'gfx'), exist_ok=True)
     hits = []
-    for i, (frase, lado, k, t, ls) in enumerate(TARJETAS):
-        r = buscar(ws, frase)
+    sub = [w for w in ws if w[0] >= ini]
+    for i, (frase, lado, k, t, ls) in enumerate(lista or TARJETAS):
+        r = buscar(sub, frase)
         if r and r[0] < fin:
-            png = os.path.join(wd, 'gfx', f'tarjeta{i}.png')
+            png = os.path.join(wd, 'gfx', f'tarjeta_{tag}{i}.png')
             hits.append([png, r[0], None, lado, tarjeta(png, k, t, ls)])
     for i, h in enumerate(hits):          # cada tarjeta dura hasta que llega la siguiente del mismo lado (máx. 9 s)
         nxt = [x[1] for x in hits[i + 1:] if x[3] == h[3]]
@@ -351,7 +361,11 @@ def main(wd):
     print('· render final…', flush=True)
     ins, fc, last, nin = ['-i', base], [], '0:v', 1
     fin_clau = (buscar(ws, 'kinesiologos en') or (40, 40))[1] + 0.4     # fin de la parte de Claudia
-    for j, (png, t0, t1, lado, (cw, chh)) in enumerate(tarjetas(wd, ws, fin_clau)):
+    fr0 = buscar(ws, 'las apps'); fr1 = buscar(ws, 'esta aplicacion') or buscar(ws, 'paga esta')
+    grupo = tarjetas(wd, ws, fin_clau)
+    if fr0 and fr1:
+        grupo += tarjetas(wd, ws, fr1[1] + 0.4, TARJETAS_FRAN, fr0[0] - 0.2, 'f')
+    for j, (png, t0, t1, lado, (cw, chh)) in enumerate(grupo):
         k, d = nin, t1 - t0
         ins += ['-loop', '1', '-t', f'{d:.3f}', '-i', png]; nin += 1
         x = 90 if lado == 'L' else W - 90 - cw + 30

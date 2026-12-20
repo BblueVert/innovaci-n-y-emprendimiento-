@@ -35,7 +35,9 @@ PARTES = [
     dict(id='nestor', src='nestor.mov', quien='Néstor Rivera', sec='02 · Qué haces', cortes='auto',
          quitar=[(24.14, 24.56),    # «cuánto gana por… por hora» → queda un solo «por»
                  (28.56, 29.34)]),  # «cobrar por cada tramo / cada tramo rural» → «cobrar por cada tramo rural»
-    dict(id='francisco', src='francisco', quien='Francisco Ahumada', sec='03 · Por qué es único', cortes='auto'),
+    dict(id='francisco', src='francisco.mp4', quien='Francisco Ahumada', sec='03 · Por qué es único', cortes='auto',
+         quitar=[(0.0, 1.25)],     # arranque arrastrado antes de «Las apps…»
+         luz="curves=all='0/0 0.12/0.16 0.4/0.5 0.75/0.85 1/1'"),
     dict(id='benja', src='benja.mp4', quien='Benjamín Vera Yáñez', sec='04 · Objetivo', denoise=True,
          luz="curves=all='0/0 0.12/0.2 0.35/0.52 0.65/0.8 1/1',eq=saturation=1.05", cortes=[
         (9.62, 15.56),    # Queremos que los especialistas en kinesiología ... región de O'Higgins
